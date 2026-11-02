@@ -1,9 +1,16 @@
+import { tmpdir } from 'node:os'
 import type { Options, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Settings, TokenUsage } from '../../shared/types'
 import { addTokens, emptyTokens } from '../../shared/usage'
 
 export type AgentRunErrorReason =
-  'no_api_key' | 'max_turns' | 'max_budget' | 'invalid_output' | 'cancelled' | 'failed'
+  | 'no_api_key'
+  | 'not_signed_in'
+  | 'max_turns'
+  | 'max_budget'
+  | 'invalid_output'
+  | 'cancelled'
+  | 'failed'
 
 /** What a run had used when it ended, if the SDK reported it. */
 export interface RunUsage {
@@ -39,7 +46,7 @@ export class AgentRunError extends Error {
   }
 }
 
-/** Env vars that would route the agent away from the reviewer's own API key. */
+/** Env vars that would route the agent away from the reviewer's own key or login. */
 const SCRUBBED_ENV = [
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
@@ -47,10 +54,15 @@ const SCRUBBED_ENV = [
   'CLAUDE_CODE_USE_VERTEX'
 ]
 
-function agentEnv(apiKey: string): Record<string, string | undefined> {
+/**
+ * With a key, the agent uses it. Without one (subscription mode) the bundled Claude Code falls back
+ * to its own login, so a key in the shell environment is dropped: it would otherwise win.
+ */
+function agentEnv(apiKey: string | null): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of SCRUBBED_ENV) delete env[k]
-  env.ANTHROPIC_API_KEY = apiKey
+  if (apiKey) env.ANTHROPIC_API_KEY = apiKey
+  else delete env.ANTHROPIC_API_KEY
   return env
 }
 
@@ -74,10 +86,12 @@ export function toUnpackedPath(path: string): string {
  * prompt, none of the user's own settings/CLAUDE.md/skills/hooks, and the run limits from settings.
  */
 export function buildAgentOptions(settings: Settings, cwd: string): Options {
-  if (!settings.apiKey) throw new AgentRunError('no_api_key', 'No Anthropic API key is set.')
+  const subscription = settings.authMode === 'subscription'
+  if (!subscription && !settings.apiKey)
+    throw new AgentRunError('no_api_key', 'No Anthropic API key is set.')
   return {
     cwd,
-    ...(claudeExecutablePath ? { pathToClaudeCodeExecutable: claudeExecutablePath } : {}),
+    ...executable(),
     tools: [...READ_ONLY_TOOLS],
     // StructuredOutput is the SDK's own tool for returning outputFormat JSON; it must be
     // pre-approved under dontAsk, but it is not added to `tools` (the read-only boundary).
@@ -90,7 +104,23 @@ export function buildAgentOptions(settings: Settings, cwd: string): Options {
     maxTurns: settings.maxTurns,
     maxBudgetUsd: settings.maxBudgetUsd,
     // The SDK's env replaces the subprocess environment, so keep PATH, HOME, etc.
-    env: agentEnv(settings.apiKey)
+    env: agentEnv(subscription ? null : settings.apiKey)
+  }
+}
+
+function executable(): Pick<Options, 'pathToClaudeCodeExecutable'> {
+  return claudeExecutablePath ? { pathToClaudeCodeExecutable: claudeExecutablePath } : {}
+}
+
+/** Options for a session that only asks Claude Code about its own login: no tools, no key. */
+export function subscriptionAgentOptions(): Options {
+  return {
+    cwd: tmpdir(),
+    ...executable(),
+    tools: [],
+    settingSources: [],
+    strictMcpConfig: true,
+    env: agentEnv(null)
   }
 }
 

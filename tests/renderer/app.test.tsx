@@ -33,6 +33,7 @@ const settings: PublicSettings = {
   chatModel: 'cm',
   maxTurns: 30,
   maxBudgetUsd: 5,
+  authMode: 'apiKey',
   hasApiKey: true,
   lastRepoPath: '/repo'
 }

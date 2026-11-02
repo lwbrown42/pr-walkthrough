@@ -12,6 +12,7 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 const api: PreloadApi = {
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   saveSettings: (patch) => ipcRenderer.invoke(IPC.saveSettings, patch),
+  checkSignIn: () => ipcRenderer.invoke(IPC.checkSignIn),
   pickRepo: () => ipcRenderer.invoke(IPC.pickRepo),
   openTarget: (req) => ipcRenderer.invoke(IPC.openTarget, req),
   generate: (target) => ipcRenderer.invoke(IPC.generate, target),

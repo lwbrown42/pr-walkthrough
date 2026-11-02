@@ -18,6 +18,7 @@ export interface SettingsStore {
 type Stored = Omit<Settings, 'apiKey'> & { apiKeyEncrypted?: string | null }
 
 const DEFAULTS: Omit<Settings, 'apiKey'> = {
+  authMode: 'apiKey',
   model: 'claude-opus-5-5',
   chatModel: 'claude-opus-5-5',
   maxTurns: 60,

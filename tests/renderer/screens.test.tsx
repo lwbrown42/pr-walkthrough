@@ -7,6 +7,7 @@ import type { OpenResult, PreloadApi, PublicSettings } from '../../src/shared/ap
 vi.mock('../../src/renderer/src/components/CodePane', () => ({ default: () => null }))
 
 const settings: PublicSettings = {
+  authMode: 'apiKey',
   model: 'm',
   chatModel: 'cm',
   maxTurns: 30,
@@ -36,6 +37,9 @@ beforeEach(() => {
   api = {
     getSettings: vi.fn().mockResolvedValue(settings),
     saveSettings: vi.fn().mockResolvedValue(undefined),
+    checkSignIn: vi
+      .fn()
+      .mockResolvedValue({ signedIn: true, email: 'me@x.dev', plan: 'Claude Max' }),
     pickRepo: vi.fn().mockResolvedValue(null),
     openTarget: vi.fn().mockResolvedValue(opened(10, false)),
     generate: vi.fn(),
@@ -97,6 +101,43 @@ describe('screens', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'sk-test' }))
     expect(await screen.findByText('Open a change')).toBeTruthy()
+  })
+
+  it('goes straight to Open in subscription mode, with no API key', async () => {
+    api.getSettings.mockResolvedValue({ ...settings, authMode: 'subscription', hasApiKey: false })
+    render(<App />)
+    expect(await screen.findByText('Open a change')).toBeTruthy()
+  })
+
+  it('switches to a subscription, checks sign-in, and saves without a key', async () => {
+    api.getSettings.mockResolvedValue({ ...settings, hasApiKey: false })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByLabelText('My Claude subscription'))
+    expect(screen.queryByLabelText('Anthropic API key')).toBeNull()
+    expect(await screen.findByText('Signed in as me@x.dev · Claude Max')).toBeTruthy()
+    expect(screen.getByLabelText('Max usage per run (API-equivalent USD)')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.saveSettings).toHaveBeenCalledWith(
+      expect.not.objectContaining({ apiKey: expect.anything() })
+    )
+    expect(api.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ authMode: 'subscription' })
+    )
+    expect(await screen.findByText('Open a change')).toBeTruthy()
+  })
+
+  it('shows how to sign in when Claude Code has no login, and checks again on request', async () => {
+    api.getSettings.mockResolvedValue({ ...settings, authMode: 'subscription' })
+    api.checkSignIn
+      .mockResolvedValueOnce({ signedIn: false, message: 'Not signed in to Claude.' })
+      .mockResolvedValueOnce({ error: { message: 'spawn failed' } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('Not signed in to Claude.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Check sign-in' }))
+    expect(await screen.findByText("Couldn't check: spawn failed")).toBeTruthy()
   })
 
   it('prefills the repo, opens a target and shows counts', async () => {

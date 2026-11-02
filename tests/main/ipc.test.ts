@@ -81,6 +81,7 @@ function setup(
 ): { h: ReturnType<typeof createHandlers>; deps: HandlerDeps; log: RunLogEntry[] } {
   const log: RunLogEntry[] = []
   const settings: Settings = {
+    authMode: 'apiKey',
     apiKey: 'sk-secret',
     model: 'm',
     chatModel: 'cm',
@@ -114,6 +115,7 @@ function setup(
         tokensByModel: { m: { input: 100, output: 50, cacheRead: 1000, cacheCreation: 10 } }
       }
     }),
+    checkSignIn: vi.fn(async () => ({ signedIn: true as const, plan: 'Claude Max' })),
     askAboutStep: vi.fn(async () => ({
       answer: 'yes',
       sessionId: 'sess2',
@@ -1181,5 +1183,79 @@ describe('review handlers', () => {
     expect(await h.checkReviewUpdates('old-id')).toBeNull()
     expect(await h.checkReviewUpdates('missing')).toBeNull()
     expect(reviews.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscription sign-in', () => {
+  const subscribed = (over: Partial<HandlerDeps> = {}): ReturnType<typeof setup> => {
+    const r = setup(over)
+    const s: Settings = { ...r.deps.settings.get(), authMode: 'subscription', apiKey: null }
+    r.deps.settings.get = () => s
+    return r
+  }
+
+  it('does not check sign-in when using an API key', async () => {
+    const { h, deps } = setup()
+    await h.generate(target)
+    await h.ask({ stepId: 's1', question: 'q' })
+    expect(deps.checkSignIn).not.toHaveBeenCalled()
+  })
+
+  it('fails generate with not_signed_in before running the agent, and logs it', async () => {
+    const { h, deps, log } = subscribed({
+      checkSignIn: vi.fn(async () => ({ signedIn: false as const, message: 'nope' }))
+    })
+    const res = await h.generate(target)
+    expect(res).toMatchObject({ error: { reason: 'not_signed_in' } })
+    expect(deps.generateWalkthrough).not.toHaveBeenCalled()
+    expect(log.at(-1)).toMatchObject({ kind: 'generate', outcome: 'not_signed_in', costUsd: null })
+  })
+
+  it('fails ask with not_signed_in without asking the agent', async () => {
+    let t = 0
+    const check = vi
+      .fn()
+      .mockResolvedValueOnce({ signedIn: true })
+      .mockResolvedValue({ signedIn: false, message: 'nope' })
+    const { h, deps } = subscribed({ checkSignIn: check, now: () => t })
+    await h.generate(target)
+    t = 11 * 60_000
+    expect(await h.ask({ stepId: 's1', question: 'q' })).toMatchObject({
+      error: { reason: 'not_signed_in' }
+    })
+    expect(deps.askAboutStep).not.toHaveBeenCalled()
+  })
+
+  it('trusts a successful check for 10 minutes, then checks again', async () => {
+    let t = 0
+    const { h, deps } = subscribed({ now: () => t })
+    await h.generate(target)
+    t = 9 * 60_000
+    await h.ask({ stepId: 's1', question: 'q' })
+    expect(deps.checkSignIn).toHaveBeenCalledTimes(1)
+    t = 11 * 60_000
+    await h.ask({ stepId: 's1', question: 'q' })
+    expect(deps.checkSignIn).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks again after a failed check instead of remembering it', async () => {
+    const check = vi
+      .fn()
+      .mockResolvedValueOnce({ signedIn: false, message: 'nope' })
+      .mockResolvedValue({ signedIn: true })
+    const { h, deps } = subscribed({ checkSignIn: check, now: () => 0 })
+    expect(await h.generate(target)).toMatchObject({ error: { reason: 'not_signed_in' } })
+    expect(await h.generate(target)).toMatchObject({ walkthrough: { sessionId: 'sess1' } })
+    expect(deps.generateWalkthrough).toHaveBeenCalledTimes(1)
+  })
+
+  it('checkSignIn returns the status, or an error object when the check throws', async () => {
+    expect(await setup().h.checkSignIn()).toEqual({ signedIn: true, plan: 'Claude Max' })
+    const broken = setup({
+      checkSignIn: vi.fn(async () => {
+        throw new Error('spawn failed')
+      })
+    })
+    expect(await broken.h.checkSignIn()).toEqual({ error: { message: 'spawn failed' } })
   })
 })

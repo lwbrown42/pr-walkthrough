@@ -31,6 +31,7 @@ describe('settings store', () => {
 
   it('returns defaults on a fresh store', () => {
     expect(createSettingsStore(dir, makeCrypto()).get()).toEqual({
+      authMode: 'apiKey',
       apiKey: null,
       model: 'claude-opus-5-5',
       chatModel: 'claude-opus-5-5',

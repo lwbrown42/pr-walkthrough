@@ -255,6 +255,12 @@ describe('usage during a review', () => {
     expect(await screen.findByText('This review: $1.32')).toBeTruthy()
   })
 
+  it('marks the cost as an API-equivalent estimate on a subscription', async () => {
+    render(<Walkthrough walkthrough={wt} onExit={vi.fn()} costIsEstimate />)
+    const cost = await screen.findByText('This review: ≈ $1.32')
+    expect(cost.getAttribute('title')).toBe('What this review would cost on the API')
+  })
+
   it('opens Usage over the walkthrough and closes it with Esc, keeping the current step', async () => {
     setup()
     const user = userEvent.setup()

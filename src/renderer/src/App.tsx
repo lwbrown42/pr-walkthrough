@@ -18,6 +18,11 @@ type State =
   | { screen: 'walkthrough'; walkthrough: WalkthroughData; review?: SavedReview; notice?: string }
   | { screen: 'usage' }
 
+/** Settings are complete enough to run: a subscription needs no key here (its login lives in Claude Code). */
+function canRun(s: PublicSettings): boolean {
+  return s.authMode === 'subscription' || s.hasApiKey
+}
+
 function App(): React.JSX.Element | null {
   const [settings, setSettings] = useState<PublicSettings>()
   const [loadError, setLoadError] = useState<string>()
@@ -35,7 +40,7 @@ function App(): React.JSX.Element | null {
       .then(async (s) => {
         const fixture = await window.api.getFixture()
         if (fixture) setState({ screen: 'walkthrough', walkthrough: fixture })
-        else setState(s.hasApiKey ? { screen: 'open' } : { screen: 'setup' })
+        else setState(canRun(s) ? { screen: 'open' } : { screen: 'setup' })
       })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
   }
@@ -119,7 +124,7 @@ function App(): React.JSX.Element | null {
               .then(() => setState({ screen: 'open' }))
               .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
           }
-          onCancel={settings.hasApiKey ? () => setState({ screen: 'open' }) : undefined}
+          onCancel={canRun(settings) ? () => setState({ screen: 'open' }) : undefined}
         />
       )
     case 'open':
@@ -161,7 +166,12 @@ function App(): React.JSX.Element | null {
         />
       )
     case 'usage':
-      return <Usage onBack={() => setState({ screen: 'open' })} />
+      return (
+        <Usage
+          subscription={settings.authMode === 'subscription'}
+          onBack={() => setState({ screen: 'open' })}
+        />
+      )
     case 'walkthrough':
       return (
         <WalkthroughScreen
@@ -169,6 +179,7 @@ function App(): React.JSX.Element | null {
           walkthrough={state.walkthrough}
           review={state.review}
           notice={state.notice}
+          costIsEstimate={settings.authMode === 'subscription'}
           onExit={() => setState({ screen: 'open' })}
           onRegenerate={(review) => void regenerateFromWalkthrough(review)}
         />

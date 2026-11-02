@@ -1,4 +1,11 @@
-import type { ChangedFile, ChatMessage, ReviewTarget, RunLogEntry, Settings } from './types'
+import type {
+  ChangedFile,
+  ChatMessage,
+  ReviewTarget,
+  RunLogEntry,
+  Settings,
+  SignInStatus
+} from './types'
 import type { GenerateProgress } from './progress'
 import type { ReviewState, ReviewSummary, ReviewUpdate, SavedReview } from './reviews'
 import type { UsageTotals } from './usage'
@@ -27,6 +34,8 @@ export type PublicSettings = Omit<Settings, 'apiKey'> & { hasApiKey: boolean }
 export interface PreloadApi {
   getSettings(): Promise<PublicSettings>
   saveSettings(patch: Partial<Settings>): Promise<void>
+  /** Asks the bundled Claude Code who it is signed in as (no model call). */
+  checkSignIn(): Promise<SignInStatus | ApiError>
   /** Native folder dialog. */
   pickRepo(): Promise<string | null>
   openTarget(req: OpenRequest): Promise<OpenResult | ApiError>
@@ -65,6 +74,7 @@ export const CHANGED_LINES_LIMIT = 1300
 export const IPC = {
   getSettings: 'api:getSettings',
   saveSettings: 'api:saveSettings',
+  checkSignIn: 'api:checkSignIn',
   pickRepo: 'api:pickRepo',
   openTarget: 'api:openTarget',
   generate: 'api:generate',

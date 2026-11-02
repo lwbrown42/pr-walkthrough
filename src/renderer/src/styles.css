@@ -910,3 +910,38 @@ button.review-trash:focus-visible {
   background: var(--error-bg);
   color: var(--error-fg);
 }
+.auth-mode {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px 10px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.auth-mode legend {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+label.choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+}
+label.choice input {
+  flex: none;
+}
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.sign-in p {
+  margin: 0;
+}
+.sign-in .row {
+  justify-content: space-between;
+}

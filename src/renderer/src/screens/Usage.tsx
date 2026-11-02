@@ -6,6 +6,8 @@ interface Props {
   onBack: () => void
   /** Label for the button that calls onBack. */
   backLabel?: string
+  /** Runs use a Claude subscription, so costs are API-equivalent, not charges. */
+  subscription?: boolean
 }
 
 /** How many recent runs the table shows. */
@@ -61,7 +63,11 @@ function TotalsCard({ label, totals }: { label: string; totals: UsageTotals }): 
   )
 }
 
-export default function Usage({ onBack, backLabel = 'Back' }: Props): React.JSX.Element {
+export default function Usage({
+  onBack,
+  backLabel = 'Back',
+  subscription
+}: Props): React.JSX.Element {
   const [summary, setSummary] = useState<UsageSummary>()
   const [error, setError] = useState<string>()
 
@@ -88,7 +94,9 @@ export default function Usage({ onBack, backLabel = 'Back' }: Props): React.JSX.
         </button>
       </div>
       <p className="muted">
-        Costs are the SDK&apos;s estimates. Check the Claude Console for billed usage.
+        {subscription
+          ? 'You use Claude through your subscription, so costs are what the runs would cost on the API. They count against your plan’s limits, not a bill.'
+          : 'Costs are the SDK’s estimates. Check the Claude Console for billed usage.'}
       </p>
 
       {error && (

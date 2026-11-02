@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildAgentOptions,
   setClaudeExecutablePath,
+  subscriptionAgentOptions,
   toUnpackedPath
 } from '../../../src/main/agent/options'
 import type { Settings } from '../../../src/shared/types'
@@ -69,5 +70,37 @@ describe('buildAgentOptions env and tools', () => {
     expect(o.allowedTools).toEqual(['Read', 'Grep', 'Glob', 'StructuredOutput'])
     expect(o.permissionMode).toBe('dontAsk')
     expect(o.strictMcpConfig).toBe(true)
+  })
+})
+
+describe('buildAgentOptions in subscription mode', () => {
+  const saved = process.env.ANTHROPIC_API_KEY
+  afterEach(() => {
+    if (saved === undefined) delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY = saved
+  })
+
+  it('needs no key and drops any key in the environment, so the Claude Code login is used', () => {
+    process.env.ANTHROPIC_API_KEY = 'inherited'
+    const env = buildAgentOptions(
+      { authMode: 'subscription', apiKey: 'sk-stored' } as Settings,
+      '/w'
+    ).env!
+    expect(env).not.toHaveProperty('ANTHROPIC_API_KEY')
+    expect(env.PATH).toBe(process.env.PATH)
+  })
+
+  it('still requires a key in API key mode', () => {
+    expect(() => buildAgentOptions({ authMode: 'apiKey', apiKey: null } as Settings, '/w')).toThrow(
+      expect.objectContaining({ reason: 'no_api_key' })
+    )
+  })
+
+  it('subscriptionAgentOptions has no tools and no key', () => {
+    process.env.ANTHROPIC_API_KEY = 'inherited'
+    const o = subscriptionAgentOptions()
+    expect(o.tools).toEqual([])
+    expect(o.settingSources).toEqual([])
+    expect(o.env).not.toHaveProperty('ANTHROPIC_API_KEY')
   })
 })

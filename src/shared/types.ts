@@ -31,7 +31,15 @@ export interface ReviewTarget {
   headRef?: string
 }
 
+/** How runs reach Claude: the reviewer's API key, or the Claude Code login on this machine. */
+export type AuthMode = 'apiKey' | 'subscription'
+
+/** Who the Claude Code login on this machine belongs to, as Claude Code reports it. */
+export type SignInStatus =
+  { signedIn: true; email?: string; plan?: string } | { signedIn: false; message: string }
+
 export interface Settings {
+  authMode: AuthMode
   apiKey: string | null
   model: string
   /** The model that answers chat questions; it runs in its own session, so it can differ. */

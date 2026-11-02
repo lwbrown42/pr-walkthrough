@@ -10,7 +10,7 @@ import {
   type OpenResult,
   type PreloadApi
 } from '../shared/api'
-import type { ChangedFile, ChatMessage, ReviewTarget, RunLogEntry } from '../shared/types'
+import type { ChangedFile, ChatMessage, ReviewTarget, RunLogEntry, Settings } from '../shared/types'
 import {
   isExpired,
   progressLabel,
@@ -22,6 +22,7 @@ import {
 import { labelSteps } from '../shared/stepLabels'
 import { summarizeRuns } from '../shared/usage'
 import type { Step, Walkthrough } from '../shared/walkthrough'
+import { checkSignIn, NOT_SIGNED_IN_MESSAGE } from './agent/account'
 import { askAboutStep } from './agent/chat'
 import { generateWalkthrough } from './agent/generate'
 import { AgentRunError } from './agent/options'
@@ -44,6 +45,8 @@ export interface HandlerDeps {
   settings: Pick<SettingsStore, 'get' | 'save' | 'appendRunLog' | 'readRunLog'>
   generateWalkthrough: typeof generateWalkthrough
   askAboutStep: typeof askAboutStep
+  /** Asks the bundled Claude Code who is signed in, for subscription mode. */
+  checkSignIn: () => ReturnType<typeof checkSignIn>
   resolveLocalBranch: typeof resolveLocalBranch
   resolveGithubPr: typeof resolveGithubPr
   getChangedFiles: typeof getChangedFiles
@@ -73,6 +76,9 @@ export interface HandlerDeps {
 export type Handlers = {
   [K in keyof PreloadApi as K extends `on${string}` ? never : K]: PreloadApi[K]
 }
+
+/** How long a successful sign-in check is trusted before a run checks again. */
+const SIGN_IN_TTL_MS = 10 * 60_000
 
 function toApiError(err: unknown): ApiError {
   const message = err instanceof Error ? err.message : String(err)
@@ -245,6 +251,17 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     }
   }
 
+  let signedInAt: number | null = null
+
+  /** In subscription mode, fails fast with not_signed_in instead of letting the run fail midway. */
+  const ensureSignedIn = async (settings: Settings): Promise<void> => {
+    if (settings.authMode !== 'subscription') return
+    if (signedInAt !== null && deps.now() - signedInAt < SIGN_IN_TTL_MS) return
+    const status = await deps.checkSignIn()
+    if (!status.signedIn) throw new AgentRunError('not_signed_in', NOT_SIGNED_IN_MESSAGE)
+    signedInAt = deps.now()
+  }
+
   return {
     async getSettings() {
       const { apiKey, ...rest } = deps.settings.get()
@@ -253,6 +270,16 @@ export function createHandlers(deps: HandlerDeps): Handlers {
 
     async saveSettings(patch) {
       deps.settings.save(patch)
+    },
+
+    async checkSignIn() {
+      try {
+        const status = await deps.checkSignIn()
+        signedInAt = status.signedIn ? deps.now() : null
+        return status
+      } catch (err) {
+        return toApiError(err)
+      }
     },
 
     pickRepo: () => deps.pickRepo(),
@@ -350,13 +377,15 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         if (abortController.signal.aborted) {
           throw new AgentRunError('cancelled', 'Generation was cancelled.')
         }
+        const settings = deps.settings.get()
+        await ensureSignedIn(settings)
         const result = await deps.generateWalkthrough({
           target,
           files,
           diffText,
           lineCounts,
           authorContext,
-          settings: deps.settings.get(),
+          settings,
           abortController,
           readLineCount: async (path) => {
             const t = await deps.readFileAt(target.worktreePath, target.headSha, path)
@@ -466,6 +495,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         if (stepIndex < 0) throw new Error(`Unknown step: ${stepId}`)
         const step = asked.steps[stepIndex]
         const settings = deps.settings.get()
+        await ensureSignedIn(settings)
         // Null starts a fresh session seeded from the walkthrough: much cheaper than resuming
         // the generation's long session, whose cache a chat would rebuild in full.
         const ask = async (resume: string | null): ReturnType<typeof deps.askAboutStep> => {
@@ -701,6 +731,7 @@ export function registerIpc(opts: {
     settings: opts.settings,
     generateWalkthrough,
     askAboutStep,
+    checkSignIn: () => checkSignIn(),
     resolveLocalBranch,
     resolveGithubPr,
     getChangedFiles,
@@ -731,6 +762,7 @@ export function registerIpc(opts: {
 
   ipcMain.handle(IPC.getSettings, () => handlers.getSettings())
   ipcMain.handle(IPC.saveSettings, (_e, patch) => handlers.saveSettings(patch))
+  ipcMain.handle(IPC.checkSignIn, () => handlers.checkSignIn())
   ipcMain.handle(IPC.pickRepo, () => handlers.pickRepo())
   ipcMain.handle(IPC.openTarget, (_e, req) => handlers.openTarget(req))
   ipcMain.handle(IPC.generate, (_e, target) => handlers.generate(target))

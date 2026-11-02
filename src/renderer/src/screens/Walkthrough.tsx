@@ -24,6 +24,8 @@ interface Props {
   review?: SavedReview
   /** An error line shown in the banner slot, e.g. "Regenerate failed: …". */
   notice?: string
+  /** Costs are API-equivalent estimates (subscription mode), not charges. */
+  costIsEstimate?: boolean
   onExit: () => void
   onRegenerate?: (review: SavedReview) => void
 }
@@ -48,6 +50,7 @@ export default function Walkthrough({
   walkthrough,
   review,
   notice,
+  costIsEstimate,
   onExit,
   onRegenerate
 }: Props): React.JSX.Element {
@@ -183,7 +186,12 @@ export default function Walkthrough({
         <h1>{target.title}</h1>
         <div className="topbar-actions">
           {reviewCost !== undefined && (
-            <span className="review-cost muted">This review: ${reviewCost.toFixed(2)}</span>
+            <span
+              className="review-cost muted"
+              title={costIsEstimate ? 'What this review would cost on the API' : undefined}
+            >
+              This review: {costIsEstimate ? '≈ ' : ''}${reviewCost.toFixed(2)}
+            </span>
           )}
           {target.kind === 'github' && (
             <button
@@ -306,7 +314,11 @@ export default function Walkthrough({
             aria-label="Usage"
             onClick={(e) => e.stopPropagation()}
           >
-            <Usage onBack={() => setUsageOpen(false)} backLabel="Close" />
+            <Usage
+              onBack={() => setUsageOpen(false)}
+              backLabel="Close"
+              subscription={costIsEstimate}
+            />
           </div>
         </div>
       )}
