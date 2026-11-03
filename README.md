@@ -4,6 +4,10 @@ A macOS desktop app that walks you through a pull request the way its author wou
 
 Built for reviewing large, often agent-written PRs, where reading the diff file by file doesn't tell you the story.
 
+![A walkthrough of a zod PR: steps on the left, the step's code in the middle, the explanation and chat on the right](docs/images/walkthrough.png)
+
+*A walkthrough of [colinhacks/zod#6588](https://github.com/colinhacks/zod/pull/6588).*
+
 ## What it does
 
 - **Opens a PR** from a GitHub pull request (number or URL) or a local branch, in a separate git worktree. Your own checkout is never touched.
@@ -16,7 +20,7 @@ Built for reviewing large, often agent-written PRs, where reading the diff file 
   - **Center:** the code for the current step, in **Diff** or **Plain** mode. It shows the changed lines plus a few lines around them, and unchanged code from elsewhere in the repo when it helps, marked as context.
   - **Right:** the explanation for the step, and a chat for questions about it. Answers can refer back to earlier steps and earlier questions.
 - **Saves every review.** Reviews are listed at the top of the Open screen and reopen where you left off, with the step, viewed ticks, chat and Diff/Plain mode. An open review checks its branch for new commits every 5 minutes and shows a banner offering **Regenerate**. It never regenerates on its own. Reviews are kept for 7 days after you last open them, and you can delete one from the list, with Undo.
-- **Tracks usage.** Every generation and chat question is logged with its cost, turns, duration and tokens. The **Usage** screen shows totals for today, this month, and each PR. Open it from the Open screen, or mid-review from the walkthrough's top bar, which also shows what the current review has cost so far.
+- **Tracks usage.** Every generation and chat question is logged with its cost, turns, duration and tokens. The **Usage** screen shows totals for today, this month, and each PR. Open it from the Open screen, or mid-review from the walkthrough's top bar, which also shows what the current review has cost so far. On a Claude subscription, costs are what the runs would cost on the API, not charges.
 
 ## Requirements
 
@@ -24,7 +28,9 @@ Built for reviewing large, often agent-written PRs, where reading the diff file 
 - Node.js (developed on v24)
 - git
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in, if you want to open GitHub PRs: `brew install gh && gh auth login`
-- An Anthropic API key, which you enter in the app's Setup screen. The key is stored encrypted in the macOS Keychain.
+- One of these, chosen in the app's Settings:
+  - **A Claude subscription.** Runs use the [Claude Code](https://code.claude.com/docs/en/overview) login on your Mac and count against your plan's limits. To sign in, run `claude` in Terminal and use `/login`. The app never sees or stores your Claude credentials, and **Check sign-in** in Settings shows which account it will use.
+  - **An Anthropic API key**, stored encrypted in the macOS Keychain.
 
 ### Getting an API key
 
@@ -37,8 +43,8 @@ npm install
 npm run dev
 ```
 
-1. **Setup:** paste your API key. The defaults are model `claude-opus-5-5`, up to 60 agent turns, and a $3 cap per run, and you can change all three.
-2. **Open:** pick a local clone. Then either enter a branch name, with an optional base (the default is where the branch split from the main branch), or enter a GitHub PR number or URL.
+1. **Setup:** choose your Claude subscription or paste an API key. The defaults are model `claude-opus-5-5`, up to 60 agent turns, and a $3 cap per run, and you can change all three.
+2. **Open:** pick a local clone, or type its path. Then either enter a branch name, with an optional base (the default is where the branch split from the main branch), or enter a GitHub PR number or URL.
 3. **Generate:** this takes a few minutes, and you can cancel it. PRs over 1,300 changed lines get a warning but still run.
 
 In dev mode, changes to the screens reload on their own. Changes under `src/main/` (agent instructions, git, walkthrough logic) need a restart of `npm run dev`.
@@ -59,6 +65,7 @@ npm run dev -- -- --fixture tests/fixtures/walkthrough.json
 | `npm run lint` | ESLint |
 | `npm run build:unpack` | Build an unsigned `.app` into `dist/` |
 | `npm run build:mac` | Build the `.app` and a `.dmg` |
+| `npm run capture:readme` | Retake `docs/images/walkthrough.png` from a saved review (set `REVIEW_TITLE` and `STEP` to pick the review and step) |
 
 Local builds are unsigned. The first launch may ask for Keychain access to "Code Review Helper Safe Storage". Choose **Always Allow**.
 
