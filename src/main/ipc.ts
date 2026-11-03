@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { isAbsolute, resolve, sep } from 'node:path'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import {
@@ -63,6 +64,8 @@ export interface HandlerDeps {
   /** ensureWorktree bound to worktreesDir. */
   ensureWorktree: (repoPath: string, headSha: string) => Promise<string>
   commitExists: typeof commitExists
+  /** Whether a folder exists at an absolute path (a typed repo path may not). */
+  isDirectory: (path: string) => boolean
   newId: () => string
   pickRepo: () => Promise<string | null>
   /** Pushes an event to the renderer (progress, chat text). */
@@ -75,6 +78,16 @@ export interface HandlerDeps {
 
 export type Handlers = {
   [K in keyof PreloadApi as K extends `on${string}` ? never : K]: PreloadApi[K]
+}
+
+/** A typed or picked repo folder as an absolute path: `~` expands, and a relative path is refused. */
+export function normalizeRepoPath(input: string, home: string): string {
+  const p = input.trim()
+  if (p === '~' || p.startsWith('~/')) return resolve(home, p.slice(2))
+  if (!isAbsolute(p)) {
+    throw new Error(`Type the folder's full path, like /Users/you/code/repo or ~/code/repo.`)
+  }
+  return resolve(p)
 }
 
 /** How long a successful sign-in check is trusted before a run checks again. */
@@ -284,8 +297,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
 
     pickRepo: () => deps.pickRepo(),
 
-    async openTarget(req: OpenRequest): Promise<OpenResult | ApiError> {
+    async openTarget(input: OpenRequest): Promise<OpenResult | ApiError> {
       try {
+        const repoPath = normalizeRepoPath(input.repoPath, homedir())
+        if (!deps.isDirectory(repoPath)) throw new Error(`No folder at ${repoPath}.`)
+        const req = { ...input, repoPath }
         const target =
           req.kind === 'local'
             ? await deps.resolveLocalBranch({
@@ -746,6 +762,13 @@ export function registerIpc(opts: {
     openExternal: (url) => shell.openExternal(url),
     ensureWorktree: (r, s) => ensureWorktree(runGit, r, opts.worktreesDir, s),
     commitExists,
+    isDirectory: (path) => {
+      try {
+        return statSync(path).isDirectory()
+      } catch {
+        return false
+      }
+    },
     newId: randomUUID,
     pickRepo: async () => {
       const win = getWindow()

@@ -1,6 +1,7 @@
+import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { createHandlers, type HandlerDeps } from '../../src/main/ipc'
+import { createHandlers, normalizeRepoPath, type HandlerDeps } from '../../src/main/ipc'
 import { AgentRunError } from '../../src/main/agent/options'
 import type { ReviewStore } from '../../src/main/reviews/store'
 import { reviewKey, type ReviewState, type SavedReview } from '../../src/shared/reviews'
@@ -140,6 +141,7 @@ function setup(
     openExternal: vi.fn(async () => {}),
     ensureWorktree: vi.fn(async () => '/wt'),
     commitExists: vi.fn(async () => true),
+    isDirectory: vi.fn(() => true),
     newId: () => 'new-id',
     pickRepo: async () => null,
     send: vi.fn(),
@@ -167,6 +169,28 @@ describe('openTarget', () => {
     const { h, deps } = setup()
     await h.openTarget(local)
     expect(deps.settings.save).toHaveBeenCalledWith({ lastRepoPath: '/repo' })
+  })
+
+  it('opens a typed path with ~ and surrounding spaces as the absolute folder', async () => {
+    const { h, deps } = setup()
+    await h.openTarget({ ...local, repoPath: '  ~/code/zod/ ' })
+    const home = homedir()
+    expect(deps.isDirectory).toHaveBeenCalledWith(resolve(home, 'code/zod'))
+    expect(deps.resolveLocalBranch).toHaveBeenCalledWith(
+      expect.objectContaining({ repoPath: resolve(home, 'code/zod') })
+    )
+  })
+
+  it('refuses a relative path or a missing folder before running git', async () => {
+    const { h, deps } = setup({ isDirectory: vi.fn(() => false) })
+    expect(await h.openTarget({ ...local, repoPath: 'code/zod' })).toMatchObject({
+      error: { message: expect.stringContaining('full path') }
+    })
+    expect(await h.openTarget({ ...local, repoPath: '/nope' })).toEqual({
+      error: { message: 'No folder at /nope.' }
+    })
+    expect(deps.resolveLocalBranch).not.toHaveBeenCalled()
+    expect(deps.settings.save).not.toHaveBeenCalled()
   })
 
   it('returns an error object instead of rejecting', async () => {
@@ -1257,5 +1281,18 @@ describe('subscription sign-in', () => {
       })
     })
     expect(await broken.h.checkSignIn()).toEqual({ error: { message: 'spawn failed' } })
+  })
+})
+
+describe('normalizeRepoPath', () => {
+  it('expands ~, trims, and drops a trailing slash', () => {
+    expect(normalizeRepoPath('~', '/Users/me')).toBe('/Users/me')
+    expect(normalizeRepoPath(' ~/code/zod/ ', '/Users/me')).toBe('/Users/me/code/zod')
+    expect(normalizeRepoPath('/a/b/../c', '/Users/me')).toBe('/a/c')
+  })
+
+  it('refuses relative paths and ~user', () => {
+    expect(() => normalizeRepoPath('code/zod', '/h')).toThrow(/full path/)
+    expect(() => normalizeRepoPath('~bob/x', '/h')).toThrow(/full path/)
   })
 })

@@ -152,6 +152,19 @@ describe('screens', () => {
     expect(await screen.findByText('0 files, 10 changed lines')).toBeTruthy()
   })
 
+  it('opens a folder path typed into the repository field', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const folder = await screen.findByLabelText('Repository folder')
+    await user.clear(folder)
+    await user.type(folder, '~/code/zod')
+    await user.type(screen.getByLabelText('Head ref'), 'feature')
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    expect(api.openTarget).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'local', repoPath: '~/code/zod' })
+    )
+  })
+
   it('warns when over the limit and Generate still works', async () => {
     api.openTarget.mockResolvedValue(opened(2000, true))
     api.generate.mockResolvedValue({

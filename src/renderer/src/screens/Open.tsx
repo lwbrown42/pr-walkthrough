@@ -68,7 +68,8 @@ export default function Open(props: Props): React.JSX.Element {
     props.onInputsChanged()
   }
 
-  const canOpen = repoPath !== '' && (tab === 'local' ? headRef.trim() !== '' : pr.trim() !== '')
+  const canOpen =
+    repoPath.trim() !== '' && (tab === 'local' ? headRef.trim() !== '' : pr.trim() !== '')
 
   const open = async (): Promise<void> => {
     const req: OpenRequest =
@@ -120,7 +121,14 @@ export default function Open(props: Props): React.JSX.Element {
       <label>
         Repository folder
         <div className="row">
-          <input value={repoPath} readOnly placeholder="No folder selected" />
+          <input
+            value={repoPath}
+            onChange={edit(setRepoPath)}
+            placeholder="/path/to/repo, or Pick…"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+          />
           <button type="button" onClick={pick}>
             Pick…
           </button>
